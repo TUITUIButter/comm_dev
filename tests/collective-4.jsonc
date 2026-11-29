@@ -1,0 +1,19 @@
+{
+  "$description": "Four-rank rotating tree reference. Capacities are decimal GB/s; tier propagation is in microseconds.",
+  "$communication": {
+    "communication_overheads_us": {"reduce_scatter": 2, "allreduce": 2, "all_to_all": 2},
+    "sum_elements_per_us": {"float32": 12}
+  },
+  "node": {
+    "components": {"NPU": 2, "Leaf": 1},
+    "connections": [
+      {"src": "NPU", "tar": "Leaf", "type": "CLOS", "plane_num": 1, "port_num": 1, "port_bandwith_gbytesps": 0.032, "latency_us": 1}
+    ]
+  },
+  "network": {
+    "components": {"{node}": 2, "Spine": 1},
+    "connections": [
+      {"src": "{node}Leaf", "tar": "Spine", "type": "CLOS", "plane_num": 1, "port_num": 1, "port_bandwith_gbytesps": 0.016, "latency_us": 2}
+    ]
+  }
+}

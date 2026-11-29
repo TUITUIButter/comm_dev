@@ -1,0 +1,17 @@
+{
+  "$description": "两个四卡组的两级 Clos。每张卡接本组交换机，每组共用四根上联。示例时延取 0 µs。",
+  "node": {
+    "components": { "NPU": 4, "SWITCH_L1": 1 },
+    "connections": [
+      { "src": "NPU", "tar": "SWITCH_L1", "type": "CLOS", "plane_num": 1,
+        "port_num": 1, "port_bandwith_gbytesps": 50, "latency_us": 0 }
+    ]
+  },
+  "network": {
+    "components": { "{node}": 2, "SWITCH_L2": 1 },
+    "connections": [
+      { "src": "{node}SWITCH_L1", "tar": "SWITCH_L2", "type": "CLOS", "plane_num": 1,
+        "port_num": 4, "port_bandwith_gbytesps": 50, "latency_us": 0 }
+    ]
+  }
+}

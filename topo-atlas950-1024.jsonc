@@ -1,0 +1,88 @@
+{
+  "$description": "A5 Atlas 950 SuperPoD，16 个 PoD、128 个 NPU 刀片、1024 张 NPU。完整拓扑与 SFU 折叠说明见 docs/topology.md 的 1,024 卡小节。",
+  // 主机链路为统一仿真假设：各方向 32 GB/s、利用率 1、每次启动延迟 0 µs，尚未实机标定。
+  "$host_transfers": {
+    "h2d_bandwidth_gb_per_second": 32,
+    "d2h_bandwidth_gb_per_second": 32,
+    "h2d_utilization": 1,
+    "d2h_utilization": 1,
+    "h2d_startup_latency_us": 0,
+    "d2h_startup_latency_us": 0
+  },
+  "$communication": {
+    // 每种通信原语单次启动的微秒数。0 表示尚未标定，p2p 对应 send/recv。
+    "communication_overheads_us": {
+      "allreduce": 0,
+      "allgather": 0,
+      "reduce_scatter": 0,
+      "all_to_all": 0,
+      "dispatch": 0,
+      "combine": 0,
+      "quantized_reduce_scatter": 0,
+      "p2p": 0
+    }
+  },
+  "node": {
+    "components": {
+      "NPU": 8,
+      "SWITCH_L1": 8
+    },
+    "connections": [
+      {
+        "src": "NPU",
+        "tar": "NPU",
+        "type": "FULLMESH",
+        "plane_num": 1,
+        "port_num": 1,
+        "port_bandwith_gbytesps": 56,
+        "latency_us": 1
+      },
+      {
+        "src": "NPU",
+        // 每张卡使用 8 个外联端口，各接本刀片一个平面的 L1。
+        "tar": "SWITCH_L1",
+        "type": "CLOS",
+        "plane_num": 8,
+        "port_num": 1,
+        "port_bandwith_gbytesps": 56,
+        "latency_us": 1
+      }
+    ]
+  },
+  "pod": {
+    "components": {
+      "{node}": 8,
+      "SWITCH_L2": 16
+    },
+    "connections": [
+      {
+        // 每台 L1 接同一 PoD、同平面的两台 L2，每对设备间有两条并行链路。
+        "src": "{node}SWITCH_L1",
+        "tar": "SWITCH_L2",
+        "type": "CLOS",
+        "plane_num": 8,
+        "port_num": 2,
+        "port_bandwith_gbytesps": 56,
+        "latency_us": 1
+      }
+    ]
+  },
+  "network": {
+    "components": {
+      "{pod}": 16,
+      "5808": 16
+    },
+    "connections": [
+      {
+        // SFU 折叠后，原有 L1 分别连接同平面的两台 5808，每条逻辑链路每方向 112 GB/s。
+        "src": "{pod}SWITCH_L1",
+        "tar": "5808",
+        "type": "CLOS",
+        "plane_num": 8,
+        "port_num": 1,
+        "port_bandwith_gbytesps": 112,
+        "latency_us": 1
+      }
+    ]
+  }
+}

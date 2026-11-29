@@ -1,0 +1,83 @@
+{
+  "$description": "131,072 卡 Atlas 集群，包含 128 个 SuperPoD、2,048 个 PoD、16,384 个刀片。采用 128 台共享 Spine，假设 Leaf 每个 112 GB/s 物理上联口可拆为两条独立的 56 GB/s 链路。每个 node 的前四台 L1 代表接 1825 的四个内部平面。各 node 内的 1825 按本地索引选取，再按 superpod、pod、node 的编号顺序每 64 台接一台 Leaf。新增链路暂沿用 1 µs 建模时延，实际数值待校准。",
+  // 主机链路为统一仿真假设：各方向 32 GB/s、利用率 1、每次启动延迟 0 µs，尚未实机标定。
+  "$host_transfers": {
+    "h2d_bandwidth_gb_per_second": 32,
+    "d2h_bandwidth_gb_per_second": 32,
+    "h2d_utilization": 1,
+    "d2h_utilization": 1,
+    "h2d_startup_latency_us": 0,
+    "d2h_startup_latency_us": 0
+  },
+  "$communication": {
+    // 每种通信原语单次启动的微秒数。0 表示尚未标定，p2p 对应 send/recv。
+    "communication_overheads_us": {
+      "allreduce": 0,
+      "allgather": 0,
+      "reduce_scatter": 0,
+      "all_to_all": 0,
+      "dispatch": 0,
+      "combine": 0,
+      "quantized_reduce_scatter": 0,
+      "p2p": 0
+    }
+  },
+  "node": {
+    "components": { "1825": 2, "NPU": 8, "SWITCH_L1": 8 },
+    "connections": [
+      {
+        "src": "NPU", "tar": "NPU", "type": "FULLMESH", "plane_num": 1,
+        "port_num": 1, "port_bandwith_gbytesps": 56, "latency_us": 1
+      },
+      {
+        "src": "NPU", "tar": "SWITCH_L1", "type": "CLOS", "plane_num": 8,
+        "port_num": 1, "port_bandwith_gbytesps": 56, "latency_us": 1
+      },
+      {
+        // 每个刀片只取索引 0–3 的 L1，每台分别连接本刀片的两台 1825。
+        "src": "SWITCH_L1[0:4]", "tar": "1825", "type": "FULLMESH",
+        "port_num": 1, "port_bandwith_gbytesps": 56, "latency_us": 1
+      }
+    ]
+  },
+  "pod": {
+    "components": { "{node}": 8, "SWITCH_L2": 16 },
+    "connections": [
+      {
+        "src": "{node}SWITCH_L1", "tar": "SWITCH_L2", "type": "CLOS", "plane_num": 8,
+        "port_num": 2, "port_bandwith_gbytesps": 56, "latency_us": 1
+      }
+    ]
+  },
+  "superpod": {
+    "components": { "5808": 16, "{pod}": 16 },
+    "connections": [
+      {
+        "src": "{pod}SWITCH_L1", "tar": "5808", "type": "CLOS", "plane_num": 8,
+        "port_num": 1, "port_bandwith_gbytesps": 112, "latency_us": 1
+      }
+    ]
+  },
+  "cluster": {
+    "components": { "{superpod}": 128, "Leaf": 512, "Spine": 128 },
+    "connections": [
+      {
+        // 先按本地索引选出各刀片的第二台 1825，按组织顺序每 64 台接一台 Leaf。
+        "src": "superpod[*].pod[*].node[*].1825[1]", "tar": "Leaf[0:256]",
+        "type": "GROUPED", "group_size": { "src": 64, "tar": 1 },
+        "port_num": 1, "port_bandwith_gbytesps": 112, "latency_us": 1
+      },
+      {
+        // 第一台 1825 使用另一半 Leaf，索引范围为 256–511。
+        "src": "superpod[*].pod[*].node[*].1825[0]", "tar": "Leaf[256:512]",
+        "type": "GROUPED", "group_size": { "src": 64, "tar": 1 },
+        "port_num": 1, "port_bandwith_gbytesps": 112, "latency_us": 1
+      },
+      {
+        // 每台 Leaf 分别连接全部 128 台共享 Spine，每条链路每方向 56 GB/s。
+        "src": "Leaf", "tar": "Spine", "type": "FULLMESH",
+        "port_num": 1, "port_bandwith_gbytesps": 56, "latency_us": 1
+      }
+    ]
+  }
+}
